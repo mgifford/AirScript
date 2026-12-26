@@ -6,6 +6,8 @@
   <title>LocalSync Speaker Console</title>
   <script src="./site-config.js"></script>
   <script src="./app-config.js"></script>
+  <script src="./whisper-model.js"></script>
+  <script src="./whisper-session.js"></script>
   <script src="./provider-adapters.js"></script>
   <script src="./vendor/qrcode.js"></script>
   <style>
@@ -162,6 +164,8 @@
       padding: 0.75rem 1rem;
       text-decoration: none;
       font-weight: 800;
+      min-width: 0;
+      overflow-wrap: anywhere;
       border: 1px solid var(--border);
       background: var(--accent);
       color: var(--accent-text);
@@ -312,6 +316,70 @@
       margin: 0;
     }
 
+    .engine-choice {
+      min-width: 0;
+      margin: 0 0 1rem;
+      padding: 0.9rem 1rem;
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+    }
+
+    .engine-choice legend {
+      padding: 0 0.35rem;
+      font-weight: 700;
+    }
+
+    .engine-option {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: 0.6rem;
+      padding: 0.5rem 0;
+    }
+
+    .engine-option input {
+      width: 1.5rem;
+      height: 1.5rem;
+      margin: 0;
+      accent-color: var(--accent);
+    }
+
+    .engine-option .hint {
+      grid-column: 2;
+    }
+
+    .download-panel {
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      padding: 0.9rem 1rem;
+      margin-bottom: 1rem;
+      background: var(--card-bg);
+    }
+
+    .download-panel h2 {
+      font-size: 1.1rem;
+      margin-bottom: 0.4rem;
+    }
+
+    .download-panel .controls {
+      margin: 0.75rem 0 0;
+    }
+
+    .download-panel progress {
+      width: 100%;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    a:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+
     .provider-grid {
       display: grid;
       gap: 0.9rem;
@@ -354,11 +422,11 @@
       }
 
       .onboarding-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
 
       main {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
     }
 
@@ -401,7 +469,7 @@
             <p><strong>Quick setup</strong></p>
             <ol class="steps-list">
               <li>Open this speaker page on the device with the microphone.</li>
-              <li>Share the Audience URL or have attendees scan the QR code (both work with no internet).</li>
+              <li>Share the Audience URL or have attendees scan the QR code. Their devices need internet access to load the page's scripts.</li>
               <li>Click Start Captions and allow microphone permissions.</li>
               <li>Audience phones on the same network will receive live captions in real-time.</li>
               <li>(Optional) Set a relay URL for advanced SSE updates or third-party transcription.</li>
@@ -420,20 +488,30 @@
     </section>
     <section class="panel">
       <h1>Speaker Console</h1>
-      <p>Use your browser microphone to transcribe speech locally and broadcast captions to the audience page.</p>
+      <p>Turn speech into captions and broadcast them to the audience page. First choose how speech becomes text.</p>
+      <fieldset class="engine-choice" id="engine-choice">
+        <legend>Transcription engine</legend>
+        <div id="engine-options"></div>
+      </fieldset>
+      <section class="download-panel" id="download-panel" aria-labelledby="download-title" hidden>
+        <h2 id="download-title"></h2>
+        <p class="hint" id="download-details"></p>
+        <progress id="download-progress" max="1" aria-labelledby="download-title" hidden></progress>
+        <p id="download-status" role="status"></p>
+        <div class="controls">
+          <button id="download-button" type="button" hidden></button>
+          <button class="secondary" id="download-cancel" type="button" hidden>Cancel download</button>
+          <button class="secondary" id="download-remove" type="button" hidden></button>
+        </div>
+      </section>
       <div class="controls">
         <button id="start-button" type="button">Start Captions</button>
         <button class="secondary" id="stop-button" type="button" disabled>Stop</button>
         <button class="secondary" id="clear-button" type="button">Clear</button>
       </div>
-      <p id="status">Checking browser speech recognition support...</p>
+      <p id="status" role="status">Checking browser speech recognition support...</p>
       <div id="transcript">Speech transcript will appear here.</div>
       <form class="settings" id="settings-form">
-        <label>
-          Transcription Engine
-          <select id="provider-select"></select>
-        </label>
-        <p class="hint" id="provider-details"></p>
         <div class="provider-grid provider-advanced" id="provider-advanced" hidden>
           <label>
             HTTPS Provider Endpoint
@@ -470,7 +548,7 @@
         <div class="controls">
           <button type="submit">Save Settings</button>
         </div>
-        <p class="hint">Default behavior is fully in-browser with the Web Speech API. Relay publishing is optional and intended for local Express servers or compatible third-party endpoints.</p>
+        <p class="hint">Publish Mode controls only where caption text is sent, not where speech is processed. Relay publishing is optional and intended for local Express servers or compatible third-party endpoints.</p>
         <div class="summary" id="mode-summary"></div>
       </form>
     </section>
@@ -500,8 +578,16 @@
     const status = document.getElementById('status');
     const transcript = document.getElementById('transcript');
     const settingsForm = document.getElementById('settings-form');
-    const providerSelect = document.getElementById('provider-select');
-    const providerDetails = document.getElementById('provider-details');
+    const engineChoice = document.getElementById('engine-choice');
+    const engineOptions = document.getElementById('engine-options');
+    const downloadPanel = document.getElementById('download-panel');
+    const downloadTitle = document.getElementById('download-title');
+    const downloadDetails = document.getElementById('download-details');
+    const downloadProgress = document.getElementById('download-progress');
+    const downloadStatus = document.getElementById('download-status');
+    const downloadButton = document.getElementById('download-button');
+    const downloadCancel = document.getElementById('download-cancel');
+    const downloadRemove = document.getElementById('download-remove');
     const providerAdvanced = document.getElementById('provider-advanced');
     const providerEndpointInput = document.getElementById('provider-endpoint');
     const providerResponseFieldInput = document.getElementById('provider-response-field');
@@ -525,24 +611,131 @@
     const audienceQrUrl = document.getElementById('audience-qr-url');
     const siteConfig = window.LocalSyncConfig.getSiteConfig();
 
-    let recognition;
     let currentText = '';
     let runtimeConfig = window.LocalSyncConfig.loadConfig();
+    runtimeConfig.provider = window.LocalSyncProviders.resolveProviderId(runtimeConfig.provider);
     let providerSession;
+    let isRunning = false;
+    let engineReady = true;
+    let downloadAbort;
 
     function setStatus(message, isError = false) {
-      status.textContent = message;
+      if (status.textContent !== message) {
+        status.textContent = message;
+      }
       status.classList.toggle('error', isError);
     }
 
-    function populateProviderOptions() {
-      providerSelect.innerHTML = '';
+    function renderEngineOptions() {
+      engineOptions.innerHTML = '';
 
       for (const provider of window.LocalSyncProviders.listProviders()) {
-        const option = document.createElement('option');
-        option.value = provider.id;
-        option.textContent = provider.label;
-        providerSelect.appendChild(option);
+        const reason = provider.unavailableReason();
+        const option = document.createElement('div');
+        option.className = 'engine-option';
+
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'engine';
+        radio.id = `engine-${provider.id}`;
+        radio.value = provider.id;
+        radio.disabled = Boolean(reason);
+        radio.setAttribute('aria-describedby', `${radio.id}-details`);
+
+        const label = document.createElement('label');
+        label.htmlFor = radio.id;
+        label.textContent = provider.label;
+
+        const details = document.createElement('p');
+        details.className = 'hint';
+        details.id = `${radio.id}-details`;
+        details.textContent = reason ? `Not available: ${reason}` : provider.details;
+
+        option.append(radio, label, details);
+        engineOptions.appendChild(option);
+      }
+    }
+
+    /** Shows the download controls for engines that need one, and gates Start. */
+    async function refreshDownload(message = '') {
+      const provider = window.LocalSyncProviders.getProviderDefinition(runtimeConfig.provider);
+      const { download } = provider;
+
+      if (!download || provider.unavailableReason()) {
+        downloadPanel.hidden = true;
+        engineReady = true;
+        updateControls();
+        return;
+      }
+
+      engineReady = false;
+      updateControls();
+
+      let state;
+      try {
+        state = await download.getState();
+      } catch (error) {
+        state = 'unavailable';
+      }
+
+      if (runtimeConfig.provider !== provider.id) {
+        return;
+      }
+
+      engineReady = state === 'ready';
+      downloadPanel.hidden = false;
+      downloadTitle.textContent = engineReady ? `The ${download.name} is ready` : `Download the ${download.name}`;
+      downloadDetails.textContent = download.details;
+      downloadStatus.textContent = message
+        || (state === 'unavailable' ? 'Your browser does not offer English on this device. Choose another option.' : '');
+      downloadButton.textContent = `Download ${download.name}`;
+      downloadButton.hidden = state !== 'needed';
+      downloadRemove.textContent = `Remove ${download.name}`;
+      downloadRemove.hidden = !engineReady || !download.remove;
+      downloadCancel.hidden = true;
+      downloadProgress.hidden = true;
+      updateControls();
+
+      if (!isRunning) {
+        setStatus(engineReady ? 'Ready to start captions.' : 'Captions cannot start until the download is complete.');
+      }
+    }
+
+    async function startDownload() {
+      const { download } = window.LocalSyncProviders.getProviderDefinition(runtimeConfig.provider);
+      const cancellable = Boolean(download.remove);
+      downloadAbort = new AbortController();
+      engineChoice.disabled = true;
+      downloadProgress.removeAttribute('value');
+      downloadProgress.hidden = false;
+      downloadStatus.textContent = `Downloading the ${download.name}.`;
+      downloadCancel.hidden = !cancellable;
+      if (cancellable) {
+        downloadCancel.focus();
+      }
+      downloadButton.hidden = true;
+
+      let message;
+      try {
+        await download.install({
+          signal: downloadAbort.signal,
+          onProgress: (fraction) => {
+            downloadProgress.value = fraction;
+          }
+        });
+        message = 'Download complete.';
+      } catch (error) {
+        message = downloadAbort.signal.aborted
+          ? 'Download cancelled. Files that finished are kept, so it can continue later.'
+          : `Download failed: ${error.message}`;
+      }
+
+      const focusWasInPanel = downloadPanel.contains(document.activeElement) || document.activeElement === document.body;
+      downloadAbort = undefined;
+      await refreshDownload(message);
+      updateControls();
+      if (focusWasInPanel) {
+        (engineReady ? startButton : downloadButton).focus();
       }
     }
 
@@ -670,7 +863,7 @@
         {
           ok: hasSpeechApi,
           okLabel: 'Web Speech API is available in this browser.',
-          warnLabel: 'Web Speech API is not available. Use Chrome or Edge on the speaker device.'
+          warnLabel: 'Web Speech API is not available. Choose the downloaded AI model, or use another browser.'
         },
         {
           ok: runtimeConfig.publishMode !== 'relay' || !mixedContentRisk,
@@ -680,7 +873,9 @@
         {
           ok: navigator.onLine,
           okLabel: 'This device reports network connectivity.',
-          warnLabel: 'This device reports offline status. Local mode can still run if resources are already loaded.'
+          warnLabel: window.LocalSyncProviders.getProviderDefinition(runtimeConfig.provider).download
+            ? 'This device reports offline status. On-device transcription still works if its download is complete.'
+            : 'This device reports offline status. Speech recognition may not work without internet access.'
         }
       ];
 
@@ -720,8 +915,7 @@
 
     function refreshConfigUi() {
       const providerDefinition = window.LocalSyncProviders.getProviderDefinition(runtimeConfig.provider);
-      providerSelect.value = runtimeConfig.provider;
-      providerDetails.textContent = providerDefinition.details;
+      document.getElementById(`engine-${runtimeConfig.provider}`).checked = true;
       providerAdvanced.hidden = runtimeConfig.provider !== 'https-json';
       providerEndpointInput.value = runtimeConfig.providerEndpoint || '';
       providerResponseFieldInput.value = runtimeConfig.providerResponseField || 'text';
@@ -765,7 +959,7 @@
       } else {
         staticNotes.textContent = mixedContentRisk
           ? 'This page is on HTTPS and the relay is HTTP. Browsers usually block that as mixed content. Use the local Express server directly or expose the relay over HTTPS.'
-          : `GitHub Pages works well for browser-only transcription. Default demo URL: ${siteConfig.demoUrl || 'not set'}. If the local relay QR image is missing, this page generates a fallback QR for the static demo URL. For audience broadcasting, point this page at a relay that supports POST /update and GET /stream.`;
+          : `GitHub Pages works well for captions on this device only. Default demo URL: ${siteConfig.demoUrl || 'not set'}. If the local relay QR image is missing, this page generates a fallback QR for the static demo URL. For audience broadcasting, point this page at a relay that supports POST /update and GET /stream.`;
       }
 
       refreshOnboardingUi();
@@ -808,9 +1002,20 @@
       transcript.textContent = text || 'Speech transcript will appear here.';
     }
 
-    function enableControls(isRunning) {
-      startButton.disabled = isRunning;
+    function updateControls() {
+      startButton.disabled = isRunning || !engineReady || !providerSession;
       stopButton.disabled = !isRunning;
+      engineChoice.disabled = isRunning || Boolean(downloadAbort);
+      downloadRemove.disabled = isRunning;
+    }
+
+    function setRunning(nextIsRunning) {
+      const hadFocus = [startButton, stopButton].includes(document.activeElement);
+      isRunning = nextIsRunning;
+      updateControls();
+      if (hadFocus) {
+        (isRunning ? stopButton : startButton).focus();
+      }
     }
 
     function rebuildProviderSession() {
@@ -819,24 +1024,26 @@
         providerSession = undefined;
       }
 
-      recognition = undefined;
-
       try {
         providerSession = window.LocalSyncProviders.createProviderSession(runtimeConfig, {
+          onStarting() {
+            setRunning(true);
+            setStatus('Loading the speech model. Wait for "Listening" before you speak.');
+          },
           onStart(info) {
-            enableControls(true);
+            setRunning(true);
             const action = runtimeConfig.publishMode === 'relay' ? 'publishing to relay' : 'local preview only';
-            setStatus(`Listening with ${info.label} and ${action}.`);
+            setStatus(`Listening. Engine: ${info.label}. Captions: ${action}.`);
           },
           onStop() {
-            enableControls(false);
+            setRunning(false);
             setStatus('Microphone stopped. You can restart captions.');
           },
           onStatus(message) {
             setStatus(message);
           },
           onError(error) {
-            enableControls(false);
+            setRunning(false);
             setStatus(error.message, true);
           },
           async onCaption(text) {
@@ -852,8 +1059,17 @@
         });
       } catch (error) {
         setStatus(error.message, true);
-        startButton.disabled = true;
       }
+
+      updateControls();
+    }
+
+    function stopAndRebuildSession() {
+      if (isRunning && providerSession) {
+        providerSession.stop();
+      }
+      isRunning = false;
+      rebuildProviderSession();
     }
 
     startButton.addEventListener('click', async () => {
@@ -874,17 +1090,34 @@
       }
     });
 
-    providerSelect.addEventListener('change', () => {
-      providerAdvanced.hidden = providerSelect.value !== 'https-json';
-      const providerDefinition = window.LocalSyncProviders.getProviderDefinition(providerSelect.value);
-      providerDetails.textContent = providerDefinition.details;
+    engineOptions.addEventListener('change', (event) => {
+      applyConfig({ ...runtimeConfig, provider: event.target.value });
+      setStatus('Ready to start captions.');
+      stopAndRebuildSession();
+      void refreshDownload();
+    });
+
+    downloadButton.addEventListener('click', () => {
+      void startDownload();
+    });
+
+    downloadCancel.addEventListener('click', () => {
+      downloadAbort?.abort();
+    });
+
+    downloadRemove.addEventListener('click', async () => {
+      const { download } = window.LocalSyncProviders.getProviderDefinition(runtimeConfig.provider);
+      await download.remove();
+      stopAndRebuildSession();
+      await refreshDownload(`The ${download.name} was removed from this browser.`);
+      downloadButton.focus();
     });
 
     settingsForm.addEventListener('submit', (event) => {
       event.preventDefault();
 
       applyConfig({
-        provider: providerSelect.value,
+        provider: runtimeConfig.provider,
         providerEndpoint: providerEndpointInput.value.trim(),
         providerResponseField: providerResponseFieldInput.value.trim() || 'text',
         providerPrompt: providerPromptInput.value.trim(),
@@ -895,10 +1128,8 @@
         apiKey: apiKeyInput.value.trim()
       });
 
-      startButton.disabled = false;
-      rebuildProviderSession();
-
-      setStatus('Settings saved. The selected provider is ready.');
+      setStatus('Settings saved.');
+      stopAndRebuildSession();
     });
 
     qrImage.addEventListener('error', () => {
@@ -925,9 +1156,11 @@
       }
     });
 
-    populateProviderOptions();
+    renderEngineOptions();
     refreshConfigUi();
+    setStatus('Ready to start captions.');
     rebuildProviderSession();
+    void refreshDownload();
   </script>
   <footer class="site-footer">
     <p>AirScript is open source. Found a bug or have a suggestion? <a href="https://github.com/mgifford/AirScript/" target="_blank" rel="noopener noreferrer">Open an issue on GitHub ↗</a>.</p>

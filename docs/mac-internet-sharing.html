@@ -189,8 +189,10 @@
 <body>
   <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode">🌙</button>
   <main>
-    <h1>Network Setup For AirScript (Offline-First)</h1>
-    <p><strong>AirScript requires no internet connection.</strong> It runs entirely locally with on-device transcription and no external API calls. Choose a setup method below based on your venue and available hardware.</p>
+    <h1>Network Setup For AirScript</h1>
+    <p><strong>These steps keep caption delivery on your local network, not speech recognition.</strong> The relay on your laptop sends caption text to audience devices. By default, speech is recognized by the speaker's browser, which may send audio to a remote speech service and need internet access. To keep audio on the laptop, choose an on-device engine on the speaker page and download it before the event.</p>
+    <p>Audience devices also need internet access to load a script from <code>unpkg.com</code>. If your event has no internet, test the whole setup disconnected beforehand and have another captioning option ready.</p>
+    <p>Choose a setup method below based on your venue and available hardware.</p>
     <p><strong>Start here first:</strong> use the consolidated local install guide at <a href="./local-setup.html">Local Install And Setup</a>, then return to this page if you need Internet Sharing-specific steps.</p>
 
     <nav class="site-nav" aria-label="Site navigation">
@@ -212,7 +214,7 @@
         <li>Audience joins your Wi-Fi network and navigates to that URL.</li>
         <li>After a successful start, AirScript opens the speaker console in Google Chrome when available, then Microsoft Edge, using the secure LAN URL. If needed, the speaker URL is <code>https://localhost:8000/demo/speaker.html</code> or the matching custom-port URL such as <code>https://localhost:4000/demo/speaker.html</code>.</li>
         <li>The first time each device connects, accept the self-signed certificate warning for your LAN URL.</li>
-        <li>Start captions in Chrome or Edge. Audience captions update in real-time with no internet needed.</li>
+        <li>Choose a transcription engine and start captions. Caption text reaches audience devices in real time through the local relay.</li>
       </ol>
       <p>If you see <code>EADDRINUSE</code>, something is already using port <code>8000</code>. Either stop that process or choose another port with <code>PORT=4000 npm start</code>. To prevent the browser from opening automatically, use <code>OPEN_BROWSER=0 npm start</code>.</p>
     </section>
@@ -222,7 +224,7 @@
       <p>Use this only if venue Wi-Fi blocks device-to-device communication. Your Mac creates its own network for the event.</p>
       
       <h3>Prerequisites</h3>
-      <p>You need an active upstream connection: Wi-Fi, Ethernet, or cellular hotspot. (You don't need it to be exposed to the internet—just active.)</p>
+      <p>You need an active upstream connection: Wi-Fi, Ethernet, or cellular hotspot. macOS only needs the connection to be active, but speech recognition and audience devices may need it to reach the internet.</p>
       
       <h3>Setup Steps (macOS Ventura/Sonoma+)</h3>
       <ol>
@@ -256,7 +258,7 @@
         <li><strong>Port 8000 already in use (EADDRINUSE):</strong> Start on a different port with <code>PORT=4000 npm start</code>, then use that same port in both audience and speaker URLs.</li>
         <li><strong>Chrome or Edge shows a certificate warning:</strong> This is expected with the self-signed local certificate. Open the speaker URL once on the host laptop, accept the warning, then continue.</li>
         <li><strong>Audience can't reach my URL:</strong> Confirm they're on the same network (Wi-Fi SSID match). Test with ping to your laptop's IP.</li>
-        <li><strong>Captions not appearing on audience phones:</strong> Ensure speaker console is open and running browser transcription (check browser console for Web Speech API errors).</li>
+        <li><strong>Captions not appearing on audience phones:</strong> Ensure speaker console is open and running browser transcription (check the status message on that page).</li>
         <li><strong>Wi-Fi to Wi-Fi not available in System Settings:</strong> This is normal on single-radio Macs. Use Option 1 (shared network access) or get an Ethernet adapter for Option 2.</li>
         <li><strong>Internet Sharing won't enable:</strong> Ensure you have an active upstream connection (even if not exposed to the internet).</li>
       </ul>

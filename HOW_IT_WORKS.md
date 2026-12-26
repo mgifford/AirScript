@@ -5,9 +5,9 @@
 AirScript is now a browser-first caption system with an optional local relay.
 
 1. The speaker page runs speech capture in the browser.
-2. The default transcription provider is the Web Speech API.
-3. Captions can stay local on the speaker device with no backend at all.
-4. When you want audience devices to follow along, the speaker page posts caption updates to the local Node relay.
+2. The default transcription provider is the browser's Web Speech API. It may send audio to a remote speech service. The speaker can instead choose the browser's on-device recognition or a downloaded Whisper model.
+3. Caption text can stay on the speaker device with no AirScript backend.
+4. When you want audience devices to follow along, the speaker page posts caption text, not audio, to the local Node relay.
 5. The relay publishes updates over Server-Sent Events so audience devices receive caption and slide changes in near real time.
 6. The same relay also generates the QR code and serves the static audience and speaker pages.
 
@@ -15,6 +15,10 @@ AirScript is now a browser-first caption system with an optional local relay.
 
 - `docs/demo/index.html`: audience experience
 - `docs/demo/speaker.html`: speaker console and relay/provider controls
+- `docs/demo/provider-adapters.js`: the transcription engines, what each needs, and whether this browser can run them
+- `docs/demo/whisper-model.js`: downloads, verifies, and removes the Whisper model
+- `docs/demo/whisper-session.js`: microphone capture, splitting at pauses, and captions for the Whisper engine
+- `docs/demo/whisper-worker.js`: runs the model off the main thread
 - `docs/demo/app-config.js`: browser-side persistence and query-string configuration
 - `docs/demo/site-config.js`: URL derivation for Pages, forks, and local placeholders
 - `server.js`: optional local relay, HTTPS local server, QR generation, SSE broadcast
@@ -87,7 +91,7 @@ The current local relay defaults to HTTPS because browser APIs and mixed-content
 
 For now:
 
-1. Keep self-signed HTTPS as the default fallback for fully offline rooms.
+1. Keep self-signed HTTPS as the default fallback for ad hoc rooms. For offline captions, also choose an on-device engine in advance. The audience page's CDN scripts still need internet access.
 2. Document `mkcert` as the smoother self-hosted option for repeat local use.
 3. Document reverse-proxy HTTPS as the best option for institutional or semi-permanent deployments.
 
