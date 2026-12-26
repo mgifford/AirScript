@@ -310,3 +310,12 @@ describe('LocalSyncConfig.getSiteConfig', () => {
     expect(typeof site.repoName).toBe('string');
   });
 });
+
+describe('addresses taken from links', () => {
+  test.each(['relay', 'stream', 'audience', 'providerEndpoint'])('?%s ignores script URLs', (name) => {
+    window.localStorage.clear();
+    setWindowLocation(`https://example.github.io/demo/?${name}=${encodeURIComponent('javascript:alert(1)//')}`);
+    const values = Object.values(loadAppConfig().loadConfig());
+    expect(values.filter((value) => /javascript:/.test(value))).toEqual([]);
+  });
+});

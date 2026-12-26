@@ -59,13 +59,33 @@ function formatSlideMarkup(html) {
 
 function sendSseEvent(response, eventName, html) {
   response.write(`event: ${eventName}\n`);
-  response.write(`data: ${html}\n\n`);
+  // A line break ends an SSE field, so each line needs its own.
+  const data = String(html).split(/\r\n|\r|\n/).map((line) => `data: ${line}\n`).join('');
+  response.write(`${data}\n`);
 }
 
 function broadcast(eventName, html) {
   for (const client of clients) {
     sendSseEvent(client, eventName, html);
   }
+}
+
+/** True when the address belongs to this computer, including its LAN IPs. */
+function isOwnAddress(address, interfaces = os.networkInterfaces()) {
+  const ip = String(address || '').replace(/^::ffff:/, '');
+  return Object.values(interfaces).flat().some((entry) => entry?.address === ip)
+    || ip === '::1'
+    || /^127\./.test(ip);
+}
+
+/** Without this, anyone on the network could replace the room's captions. */
+function requirePublisher(req, res, next) {
+  if (process.env.ALLOW_REMOTE_PUBLISH === '1' || isOwnAddress(req.socket.remoteAddress)) {
+    next();
+    return;
+  }
+
+  res.status(403).json({ error: 'Only this computer can publish. Set ALLOW_REMOTE_PUBLISH=1 to allow other devices.' });
 }
 
 function getLocalIP() {
@@ -220,14 +240,14 @@ app.get('/stream', (req, res) => {
   });
 });
 
-app.post('/update', (req, res) => {
+app.post('/update', requirePublisher, (req, res) => {
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   state.caption = text || 'Waiting for speaker...';
   broadcast('caption-update', formatCaptionMarkup(state.caption));
   res.sendStatus(200);
 });
 
-app.post('/slides', (req, res) => {
+app.post('/slides', requirePublisher, (req, res) => {
   const html = typeof req.body?.html === 'string' ? req.body.html.trim() : '';
   state.slideHtml = html || '<section class="slide-placeholder">Slides are not live yet.</section>';
   broadcast('slide-change', formatSlideMarkup(state.slideHtml));
@@ -302,6 +322,8 @@ module.exports = {
   formatCaptionMarkup,
   formatSlideMarkup,
   sendSseEvent,
+  isOwnAddress,
+  requirePublisher,
   broadcast,
   getLocalIP,
   pickExternalIPv4

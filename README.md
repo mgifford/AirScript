@@ -65,7 +65,6 @@ Broadcasting captions and recognizing speech are separate steps. The relay alway
 | Turning speech into text (`web-speech`, the default) | Decided by the browser. It may send audio to a remote speech service, which needs internet. |
 | Turning speech into text (`web-speech-local` or `local-whisper`) | The speaker's device, once the language pack or model is downloaded. |
 | Caption refinement (`https-json`) | Uses the same browser speech recognition, then sends the transcript text to the endpoint you configure. |
-| Loading HTMX on the audience page | Each audience device downloads it from `unpkg.com`, even when the page comes from the local relay. |
 
 The default engine does not set the Web Speech API's [`processLocally`](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally) property, so the browser chooses local or remote recognition and AirScript cannot tell you which one was used. `web-speech-local` sets it to `true`.
 
@@ -75,7 +74,6 @@ Do not rely on the default setup for offline events or for speech that must not 
 
 - A browser on the speaker machine that supports one of the [transcription engines](#transcription-engines)
 - Internet access for the speaker's browser, unless you use an on-device engine that is already downloaded
-- Internet access for audience devices to load HTMX from `unpkg.com`
 - Node.js 18+ only if you want the optional local relay server
 
 ## First Step For Live Rooms
@@ -157,7 +155,8 @@ Then open:
 - **Audience QR does not open the right page:** Verify it resolves to `/demo/` or `/demo/index.html`. Refresh the speaker page after changing publish mode or relay URL.
 - **Relay updates fail from GitHub Pages:** If the page is HTTPS and the relay is `http://`, browsers usually block requests as mixed content. Use local server mode or an HTTPS relay.
 - **No live audience text yet:** Static mode works without relay. Configure relay mode only when you need cross-device SSE updates.
-- **I don't have internet at my event:** The default setup is not guaranteed to work. The local relay can serve pages, QR codes, and caption updates without internet, but the default speech recognition may need a remote service, and audience devices load HTMX from `unpkg.com`. Choose an on-device engine and finish its download beforehand. Test with the internet disconnected before the event, and have another captioning option ready. See [What Runs Locally](#what-runs-locally).
+- **I don't have internet at my event:** The local relay serves pages, QR codes, and captions without internet, and audience devices need only the local network. The default speech recognition may need a remote service, so choose an on-device engine and finish its download beforehand. Test with the internet disconnected before the event, and have another captioning option ready. See [What Runs Locally](#what-runs-locally).
+- **Publishing fails with "accepts captions only from the computer it runs on":** Run the speaker page on the relay computer, or start the relay with `ALLOW_REMOTE_PUBLISH=1`. That setting lets anyone who can reach the relay publish captions and slides.
 - **Venue Wi-Fi blocks device-to-device traffic:** Use Internet Sharing to create your own network, or run local relay mode (`npm start`) and share your laptop's IP.
 - **Need setup help:** Start with `https://mgifford.github.io/AirScript/local-setup.html`, then use `https://mgifford.github.io/AirScript/mac-internet-sharing.html` if you specifically need Internet Sharing.
 
@@ -264,7 +263,7 @@ If an API key is entered in the speaker UI, it is sent as `Authorization: Bearer
 
 ## Network Setup
 
-The local relay sends caption updates over your local network. Speech recognition is separate and may need internet access, depending on the engine you choose, as does loading HTMX on audience devices. See [What Runs Locally](#what-runs-locally).
+The local relay sends caption updates over your local network. Speech recognition is separate and may need internet access, depending on the engine you choose. See [What Runs Locally](#what-runs-locally).
 
 ### Simplest Setup: Local Relay Mode
 
@@ -301,6 +300,10 @@ For step-by-step help with both setups:
 - `POST /update`: broadcast caption text with `{ "text": "..." }`
 - `POST /slides`: broadcast slide HTML with `{ "html": "<section>...</section>" }`
 - `GET /status`: basic runtime status
+
+`/update` and `/slides` accept requests only from the computer running the relay. Set `ALLOW_REMOTE_PUBLISH=1` to accept them from other devices; the relay has no login, so use that only on a network you trust. Behind a reverse proxy on the same computer, every request looks local, so restrict these two paths in the proxy.
+
+The audience page cleans the HTML it receives. Scripts, forms, and inline styles are removed from slides, so each reader's colour and text settings stay in effect.
 
 ## Phase 3 Direction
 

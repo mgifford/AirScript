@@ -9,6 +9,8 @@ const {
   formatCaptionMarkup,
   formatSlideMarkup,
   sendSseEvent,
+  isOwnAddress,
+  requirePublisher,
   broadcast,
   getLocalIP,
   pickExternalIPv4
@@ -131,6 +133,49 @@ describe('sendSseEvent', () => {
 
     sendSseEvent(fakeRes, 'slide-change', '<p/>');
     expect(chunks[0]).toContain('slide-change');
+  });
+});
+
+test('sendSseEvent keeps every line of multi-line HTML', () => {
+  const chunks = [];
+  sendSseEvent({ write: (chunk) => chunks.push(chunk) }, 'slide-change', '<p>one\r\ntwo\nthree</p>');
+  expect(chunks[1]).toBe('data: <p>one\ndata: two\ndata: three</p>\n\n');
+});
+
+// ── requirePublisher ─────────────────────────────────────────────────────────
+
+describe('requirePublisher', () => {
+  const interfaces = { en0: [{ address: '192.168.1.5' }, { address: 'fe80::1' }] };
+
+  function publishFrom(remoteAddress) {
+    const res = { status: jest.fn(() => res), json: jest.fn() };
+    const next = jest.fn();
+    requirePublisher({ socket: { remoteAddress } }, res, next);
+    return { res, next };
+  }
+
+  afterEach(() => {
+    delete process.env.ALLOW_REMOTE_PUBLISH;
+  });
+
+  test('recognises loopback and own LAN addresses only', () => {
+    for (const address of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '192.168.1.5', '::ffff:192.168.1.5']) {
+      expect(isOwnAddress(address, interfaces)).toBe(true);
+    }
+    for (const address of ['192.168.1.6', '::ffff:192.168.1.50', '', undefined]) {
+      expect(isOwnAddress(address, interfaces)).toBe(false);
+    }
+  });
+
+  test('refuses other devices', () => {
+    const { res, next } = publishFrom('203.0.113.9');
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test('allows other devices when configured', () => {
+    process.env.ALLOW_REMOTE_PUBLISH = '1';
+    expect(publishFrom('203.0.113.9').next).toHaveBeenCalled();
   });
 });
 

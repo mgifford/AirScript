@@ -469,7 +469,7 @@
             <p><strong>Quick setup</strong></p>
             <ol class="steps-list">
               <li>Open this speaker page on the device with the microphone.</li>
-              <li>Share the Audience URL or have attendees scan the QR code. Their devices need internet access to load the page's scripts.</li>
+              <li>Share the Audience URL or have attendees scan the QR code.</li>
               <li>Click Start Captions and allow microphone permissions.</li>
               <li>Audience phones on the same network will receive live captions in real-time.</li>
               <li>(Optional) Set a relay URL for advanced SSE updates or third-party transcription.</li>
@@ -992,6 +992,10 @@
           timestamp: new Date().toISOString()
         })
       });
+
+      if (response.status === 403) {
+        throw new Error('This relay accepts captions only from the computer it runs on. To allow other devices, restart it with ALLOW_REMOTE_PUBLISH=1.');
+      }
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);

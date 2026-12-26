@@ -43,15 +43,25 @@
     }
   }
 
+  /** Links can set these addresses, so anything but http(s) is ignored. */
+  function readUrlParam(params, name) {
+    const value = params.get(name) || '';
+    try {
+      return ['http:', 'https:'].includes(new URL(value, window.location.href).protocol) ? value : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
   function readQueryConfig() {
     const params = new URLSearchParams(window.location.search);
     return {
-      relayBaseUrl: params.get('relay') || '',
-      streamUrl: params.get('stream') || '',
-      audienceUrlOverride: params.get('audience') || '',
+      relayBaseUrl: readUrlParam(params, 'relay'),
+      streamUrl: readUrlParam(params, 'stream'),
+      audienceUrlOverride: readUrlParam(params, 'audience'),
       publishMode: params.get('publish') || '',
       provider: params.get('provider') || '',
-      providerEndpoint: params.get('providerEndpoint') || '',
+      providerEndpoint: readUrlParam(params, 'providerEndpoint'),
       providerPrompt: params.get('providerPrompt') || '',
       providerResponseField: params.get('providerResponseField') || ''
     };

@@ -4,8 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LocalSync Captions</title>
-  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
-  <script src="https://unpkg.com/htmx.org/dist/ext/sse.js"></script>
+  <script src="./vendor/htmx/htmx.min.js"></script>
+  <script src="./vendor/htmx/sse.min.js"></script>
+  <script src="./vendor/dompurify/purify.min.js"></script>
+  <script src="./audience.js"></script>
   <script src="./site-config.js"></script>
   <script src="./app-config.js"></script>
   <script src="./vendor/qrcode.js"></script>
@@ -512,7 +514,7 @@
                 <li>Open the speaker console on the device with the microphone.</li>
                 <li>Use Chrome or Edge there for browser-native speech capture.</li>
                 <li>Share this demo URL or let audience phones scan the QR code.</li>
-                <li>Captions appear here in real time. Speech recognition and this page's scripts may need internet access.</li>
+                <li>Captions appear here in real time. Speech recognition may need internet access on the speaker's device.</li>
                 <li>(Optional) Advanced: add a relay URL for SSE updates or third-party transcription.</li>
               </ol>
               <p><a class="action-link secondary" id="network-help-link" href="../local-setup.html">Local install and network setup</a></p>
@@ -536,16 +538,16 @@
             <fieldset>
               <legend>Theme</legend>
               <div class="button-row" id="theme-controls">
-                <button class="setting-button" type="button" data-setting-group="theme" data-setting-value="system" aria-pressed="true" hx-on:click="window.LocalSyncAudienceSettings.setTheme('system')">System</button>
-                <button class="setting-button" type="button" data-setting-group="theme" data-setting-value="light" aria-pressed="false" hx-on:click="window.LocalSyncAudienceSettings.setTheme('light')">Light</button>
-                <button class="setting-button" type="button" data-setting-group="theme" data-setting-value="dark" aria-pressed="false" hx-on:click="window.LocalSyncAudienceSettings.setTheme('dark')">Dark</button>
-                <button class="setting-button" type="button" data-setting-group="theme" data-setting-value="contrast" aria-pressed="false" hx-on:click="window.LocalSyncAudienceSettings.setTheme('contrast')">High Contrast</button>
+                <button class="setting-button" type="button" data-setting-group="theme" data-setting-value="system" aria-pressed="true">System</button>
+                <button class="setting-button" type="button" data-setting-group="theme" data-setting-value="light" aria-pressed="false">Light</button>
+                <button class="setting-button" type="button" data-setting-group="theme" data-setting-value="dark" aria-pressed="false">Dark</button>
+                <button class="setting-button" type="button" data-setting-group="theme" data-setting-value="contrast" aria-pressed="false">High Contrast</button>
               </div>
             </fieldset>
           </div>
           <div class="setting-group">
             <label for="text-size-select">Text Size</label>
-            <select class="setting-select" id="text-size-select" hx-on:change="window.LocalSyncAudienceSettings.setTextSize(this.value)">
+            <select class="setting-select" id="text-size-select">
               <option value="medium">Medium</option>
               <option value="small">Small</option>
               <option value="large">Large</option>
@@ -554,14 +556,14 @@
           </div>
           <div class="setting-group">
             <label for="line-spacing-select">Line Spacing</label>
-            <select class="setting-select" id="line-spacing-select" hx-on:change="window.LocalSyncAudienceSettings.setLineSpacing(this.value)">
+            <select class="setting-select" id="line-spacing-select">
               <option value="standard">Standard</option>
               <option value="wide">Wide</option>
             </select>
           </div>
           <div class="setting-group">
             <span>Reset</span>
-            <button class="setting-button" type="button" hx-on:click="window.LocalSyncAudienceSettings.reset()">Use Device Defaults</button>
+            <button class="setting-button" id="reset-settings" type="button">Use Device Defaults</button>
           </div>
         </div>
         <p class="visually-hidden" id="settings-announcer" aria-live="polite"></p>
@@ -570,11 +572,12 @@
     <section class="panel" id="caption-shell">
       <div class="stack">
         <p class="eyebrow">Live Captions</p>
-        <p id="connection-note">Waiting for a configured caption stream.</p>
-        <p id="live-status">Screen reader live announcements are enabled.</p>
+        <p id="connection-note" role="status">Waiting for a configured caption stream.</p>
+        <p id="live-status">Screen readers announce new captions every few seconds.</p>
         <div id="caption-stream" sse-swap="caption-update">
-          <div id="display" class="caption-text" role="status" aria-live="polite" aria-atomic="false">Waiting for speaker...</div>
+          <div id="display" class="caption-text">Waiting for speaker...</div>
         </div>
+        <div class="visually-hidden" id="caption-log" role="log" aria-label="New captions"></div>
       </div>
     </section>
     <section class="panel" id="slide-shell">
@@ -697,15 +700,19 @@
       }
     };
 
+    document.getElementById('theme-controls').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-setting-value]');
+      if (button) {
+        window.LocalSyncAudienceSettings.setTheme(button.dataset.settingValue);
+      }
+    });
+    textSizeSelect.addEventListener('change', () => window.LocalSyncAudienceSettings.setTextSize(textSizeSelect.value));
+    lineSpacingSelect.addEventListener('change', () => window.LocalSyncAudienceSettings.setLineSpacing(lineSpacingSelect.value));
+    document.getElementById('reset-settings').addEventListener('click', () => window.LocalSyncAudienceSettings.reset());
+
     themeToggleBtn.addEventListener('click', function () {
       window.LocalSyncAudienceSettings.setTheme(isEffectivelyDark(audienceSettings.theme) ? 'light' : 'dark');
     });
-
-    function connectStream(streamUrl) {
-      document.body.setAttribute('hx-ext', 'sse');
-      document.body.setAttribute('sse-connect', streamUrl);
-      window.htmx.process(document.body);
-    }
 
     function getDemoUrl() {
       return siteConfig.demoUrl || new URL('./', window.location.href).toString();
@@ -807,7 +814,7 @@
           'Open the speaker console on the device with the microphone.',
           'Use Chrome or Edge there for browser-native speech capture.',
           'Share this audience URL or let audience phones scan the QR code.',
-          'Captions appear here in real time on the same network. Speech recognition and this page\'s scripts may need internet access.',
+          'Captions appear here in real time on the same network. Speech recognition may need internet access on the speaker\'s device.',
           '(Optional) Advanced: add a relay URL for SSE updates or third-party transcription.'
         ].map((item) => `<li>${item}</li>`).join('');
       }
@@ -849,8 +856,15 @@
     window.addEventListener('offline', renderSetupChecks);
 
     if (config.streamUrl) {
-      connectStream(config.streamUrl);
-      connectionNote.innerHTML = `Connected to <code>${config.streamUrl}</code>.`;
+      window.AirScriptAudience.connect(config.streamUrl, {
+        captionStream,
+        log: document.getElementById('caption-log'),
+        setStatus(message) {
+          if (connectionNote.textContent !== message) {
+            connectionNote.textContent = message;
+          }
+        }
+      });
     } else {
       captionStream.removeAttribute('sse-swap');
       slideStream.removeAttribute('sse-swap');

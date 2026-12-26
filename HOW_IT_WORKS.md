@@ -19,6 +19,7 @@ AirScript is now a browser-first caption system with an optional local relay.
 - `docs/demo/whisper-model.js`: downloads, verifies, and removes the Whisper model
 - `docs/demo/whisper-session.js`: microphone capture, splitting at pauses, and captions for the Whisper engine
 - `docs/demo/whisper-worker.js`: runs the model off the main thread
+- `docs/demo/audience.js`: HTMX stream connection, HTML cleaning, and screen reader announcements
 - `docs/demo/app-config.js`: browser-side persistence and query-string configuration
 - `docs/demo/site-config.js`: URL derivation for Pages, forks, and local placeholders
 - `server.js`: optional local relay, HTTPS local server, QR generation, SSE broadcast
@@ -91,7 +92,7 @@ The current local relay defaults to HTTPS because browser APIs and mixed-content
 
 For now:
 
-1. Keep self-signed HTTPS as the default fallback for ad hoc rooms. For offline captions, also choose an on-device engine in advance. The audience page's CDN scripts still need internet access.
+1. Keep self-signed HTTPS as the default fallback for ad hoc rooms. For offline captions, also choose an on-device engine in advance.
 2. Document `mkcert` as the smoother self-hosted option for repeat local use.
 3. Document reverse-proxy HTTPS as the best option for institutional or semi-permanent deployments.
 
