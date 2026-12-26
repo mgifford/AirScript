@@ -52,7 +52,7 @@ We aim to meet or exceed **WCAG 2.2 Level AA** standards for all audience-facing
 
 We believe that **Accessibility should not require an Internet Connection.**
 
-- Hosting the server locally via "Internet Sharing" keeps caption delivery on the local network. It does not guarantee captions in "Dead Zones" or secure facilities, because the default browser speech recognition may need a remote service.
+- Hosting the server locally via "Internet Sharing" keeps caption delivery on the local network. It does not guarantee captions in "Dead Zones" or secure facilities, because the default browser speech recognition may need a remote service. For those places, choose an on-device engine and download it in advance.
 - Local-first deployments can serve all assets from the Node.js server to prevent "broken" accessibility features when offline. The audience page currently loads HTMX from a CDN in every mode, including the local relay, so audience devices need internet access until those assets are vendored locally.
 
 ---

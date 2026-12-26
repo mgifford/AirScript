@@ -1,6 +1,6 @@
 # LocalSync Captions
 
-Live captions with a browser-first transcription path. The default engine is the browser's Web Speech API, so AirScript needs no speech backend of its own and the UI can be hosted as static files, including on GitHub Pages. The browser may send microphone audio to a remote speech service; see [What Runs Locally](#what-runs-locally). HTMX remains the delivery layer for audience updates when a relay stream is present. When you want shared audience captions, a local or remote relay can be added without changing the default capture flow.
+Live captions with a browser-first transcription path. The speaker chooses between the browser's own speech recognition and a downloaded AI model that runs on their device, so AirScript needs no speech backend and the UI can be hosted as static files, including on GitHub Pages. The default, browser speech recognition, may send microphone audio to a remote speech service; see [Transcription Engines](#transcription-engines). HTMX remains the delivery layer for audience updates when a relay stream is present. When you want shared audience captions, a local or remote relay can be added without changing the default capture flow.
 
 ## Try The Demo
 
@@ -14,7 +14,7 @@ The root GitHub Pages URL redirects into the demo, but the `/demo/` path is the 
 ## Features
 
 - Web Speech API as the default Phase 1 transcription engine
-- Provider adapter layer for selecting Web Speech or an HTTPS speech/LLM service
+- Choice of transcription engine: the browser's speech recognition, the browser limited to on-device processing, a downloaded Whisper model, or an HTTPS speech/LLM service
 - Static-friendly speaker and audience pages that can be hosted on GitHub Pages
 - Default GitHub Pages publish path at `/demo/`, with fork-friendly URL generation
 - Client-side QR fallback for the static Pages demo URL when the local relay QR is unavailable
@@ -34,25 +34,47 @@ AirScript now has a simple split of responsibilities:
 
 The longer architecture and deployment notes live in [HOW_IT_WORKS.md](./HOW_IT_WORKS.md).
 
+## Transcription Engines
+
+The speaker page asks which engine to use and remembers the answer. Engines the browser cannot run are shown as unavailable, with the reason.
+
+| Engine | Where audio is processed | Download | Browsers |
+|---|---|---|---|
+| Browser speech recognition (`web-speech`, default) | The browser decides; may be a remote service | None | Chrome, Edge, Safari |
+| Browser, on this device only (`web-speech-local`) | On the device | Language pack, managed by the browser | Desktop Chrome and Edge 139+, desktop Firefox 160+ |
+| Downloaded AI model (`local-whisper`) | On the device | About 43 MB model, plus 11 MB of software from the AirScript site | Current browsers with WebAssembly SIMD and AudioWorklet |
+| Browser plus HTTPS service (`https-json`) | As `web-speech`, then text goes to your endpoint | None | As `web-speech` |
+
+If the browser cannot run the chosen engine, AirScript selects an on-device engine instead. It never downloads a model or language pack until the speaker asks.
+
+About the downloaded model:
+
+- It is [Whisper tiny](https://huggingface.co/Xenova/whisper-tiny.en) (Apache-2.0), English only. Expect more mistakes than larger models or cloud services make.
+- Files come from Hugging Face at a pinned revision and are checked against SHA-256 checksums. The speaker page can also remove them.
+- Captions appear after each pause, so they arrive a few seconds behind the speaker. If the device cannot keep up, the captions say `[some speech was missed]`.
+- The browser stores the model per site address. A model downloaded on GitHub Pages is not available at `https://localhost:8000`, and changing your LAN IP or port means downloading it again.
+- Browsers can clear stored files. Before an offline event, open the speaker page and check that the model is ready.
+
 ## What Runs Locally
 
-Broadcasting captions and recognizing speech are separate steps, and only the first is known to stay on your network.
+Broadcasting captions and recognizing speech are separate steps. The relay always stays on your network; recognition depends on the engine.
 
 | Step | Where it happens |
 |---|---|
 | Serving pages, QR codes and caption updates with the local relay (`npm start`) | Your laptop and local network. The relay receives caption text and slides, never audio. |
 | Turning speech into text (`web-speech`, the default) | Decided by the browser. It may send audio to a remote speech service, which needs internet. |
+| Turning speech into text (`web-speech-local` or `local-whisper`) | The speaker's device, once the language pack or model is downloaded. |
 | Caption refinement (`https-json`) | Uses the same browser speech recognition, then sends the transcript text to the endpoint you configure. |
 | Loading HTMX on the audience page | Each audience device downloads it from `unpkg.com`, even when the page comes from the local relay. |
 
-AirScript does not set the Web Speech API's [`processLocally`](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally) property. It defaults to `false`, which lets the browser choose local or remote recognition. AirScript cannot currently tell you which one was used.
+The default engine does not set the Web Speech API's [`processLocally`](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally) property, so the browser chooses local or remote recognition and AirScript cannot tell you which one was used. `web-speech-local` sets it to `true`.
 
 Do not rely on the default setup for offline events or for speech that must not leave the device.
 
 ## Requirements
 
-- A browser with Web Speech API support on the speaker machine
-- Internet access for the speaker's browser, unless you have confirmed that its speech recognition works offline
+- A browser on the speaker machine that supports one of the [transcription engines](#transcription-engines)
+- Internet access for the speaker's browser, unless you use an on-device engine that is already downloaded
 - Internet access for audience devices to load HTMX from `unpkg.com`
 - Node.js 18+ only if you want the optional local relay server
 
@@ -70,7 +92,7 @@ Use `mac-internet-sharing.html` only when venue network conditions require that 
 
 Host the contents of `docs/` on GitHub Pages or any static host. In this mode:
 
-- Speech recognition uses the browser's Web Speech API, which may process audio remotely
+- Speech recognition runs in the engine the speaker chooses; the default may process audio remotely
 - Caption text can stay on the speaker device with no AirScript backend
 - HTMX stays in place on the audience page and connects only when you supply a relay stream URL
 - You can optionally point the speaker page at a compatible relay endpoint later
@@ -131,11 +153,11 @@ Then open:
 ## Troubleshooting
 
 - **Pages URL returns 404:** Confirm repository Pages settings are `Deploy from a branch`, branch `main`, folder `/docs`, and then wait for the next publish.
-- **Speaker says Web Speech is unsupported:** Use Chrome or Edge for speaker mode. Safari and Firefox support may be limited.
+- **Browser speech recognition is not available:** Choose the downloaded AI model on the speaker page, or use Chrome or Edge.
 - **Audience QR does not open the right page:** Verify it resolves to `/demo/` or `/demo/index.html`. Refresh the speaker page after changing publish mode or relay URL.
 - **Relay updates fail from GitHub Pages:** If the page is HTTPS and the relay is `http://`, browsers usually block requests as mixed content. Use local server mode or an HTTPS relay.
 - **No live audience text yet:** Static mode works without relay. Configure relay mode only when you need cross-device SSE updates.
-- **I don't have internet at my event:** The default setup is not guaranteed to work. The local relay can serve pages, QR codes, and caption updates without internet, but the browser's speech recognition may need a remote service, and audience devices load HTMX from `unpkg.com`. Test with the internet disconnected before the event, and have another captioning option ready. See [What Runs Locally](#what-runs-locally).
+- **I don't have internet at my event:** The default setup is not guaranteed to work. The local relay can serve pages, QR codes, and caption updates without internet, but the default speech recognition may need a remote service, and audience devices load HTMX from `unpkg.com`. Choose an on-device engine and finish its download beforehand. Test with the internet disconnected before the event, and have another captioning option ready. See [What Runs Locally](#what-runs-locally).
 - **Venue Wi-Fi blocks device-to-device traffic:** Use Internet Sharing to create your own network, or run local relay mode (`npm start`) and share your laptop's IP.
 - **Need setup help:** Start with `https://mgifford.github.io/AirScript/local-setup.html`, then use `https://mgifford.github.io/AirScript/mac-internet-sharing.html` if you specifically need Internet Sharing.
 
@@ -193,7 +215,7 @@ Detailed tradeoffs are documented in [HOW_IT_WORKS.md](./HOW_IT_WORKS.md).
 
 ## GitHub Pages Notes
 
-- The default transcription engine is the MDN [Web Speech API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API)
+- The default transcription engine is the browser's [Web Speech API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API)
 - HTMX is still part of the design. It handles SSE-driven audience updates rather than microphone capture, because the Web Speech API itself must run in browser JavaScript.
 - If the page is served over HTTPS, browsers usually block requests from that page to an `http://` relay. That matters when GitHub Pages tries to talk to an older local LAN relay such as `http://192.168.2.1:8000`, so the local relay now serves HTTPS with a self-signed certificate instead.
 - For local audience broadcasting, the cleanest path is to use the local Express server directly for both the speaker and audience pages.
@@ -201,9 +223,11 @@ Detailed tradeoffs are documented in [HOW_IT_WORKS.md](./HOW_IT_WORKS.md).
 
 ## Provider Adapters
 
-The speaker app now includes a small provider adapter layer with two built-in options:
+The speaker app includes a small provider adapter layer with four built-in options:
 
 - `web-speech`: capture and transcription via the browser's Web Speech API, which may send audio to a remote speech service
+- `web-speech-local`: the same API with on-device processing required
+- `local-whisper`: a downloaded Whisper model that runs in the browser
 - `https-json`: browser speech capture plus a configurable HTTPS JSON endpoint for caption refinement or alternate generation
 
 The HTTPS adapter uses this request shape:
@@ -240,7 +264,7 @@ If an API key is entered in the speaker UI, it is sent as `Authorization: Bearer
 
 ## Network Setup
 
-The local relay sends caption updates over your local network. Speech recognition is separate and may need internet access, as does loading HTMX on audience devices. See [What Runs Locally](#what-runs-locally).
+The local relay sends caption updates over your local network. Speech recognition is separate and may need internet access, depending on the engine you choose, as does loading HTMX on audience devices. See [What Runs Locally](#what-runs-locally).
 
 ### Simplest Setup: Local Relay Mode
 

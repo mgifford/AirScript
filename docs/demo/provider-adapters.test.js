@@ -108,10 +108,10 @@ describe('LocalSyncProviders.listProviders', () => {
     expect(ids).toContain('https-json');
   });
 
-  test('every provider that uses browser recognition discloses possible remote audio processing', () => {
-    for (const p of providers.listProviders()) {
-      expect(p.details).toMatch(/may send audio to a remote speech service/);
-    }
+  test('only on-device engines omit the remote audio warning', () => {
+    const warning = /may send audio to a remote speech service/;
+    const warned = providers.listProviders().filter((p) => warning.test(p.details)).map((p) => p.id);
+    expect(warned).toEqual(['web-speech', 'https-json']);
   });
 
   test('returns a copy, not a direct reference to the internal array', () => {
@@ -867,5 +867,89 @@ describe('LocalSyncProviders.createProviderSession – https-json stale sequence
     // Only the second (newer) result should have been delivered
     expect(onCaption).toHaveBeenCalledTimes(1);
     expect(onCaption).toHaveBeenCalledWith('second refined', expect.any(Object));
+  });
+});
+
+// ── on-device engines ─────────────────────────────────────────────────────────
+
+describe('on-device engines', () => {
+  let instance;
+
+  function installRecognition(statics) {
+    window.SpeechRecognition = function () {
+      instance = this;
+      this.start = jest.fn();
+      this.stop = jest.fn();
+    };
+    Object.assign(window.SpeechRecognition, statics);
+  }
+
+  afterEach(() => {
+    delete window.SpeechRecognition;
+    delete window.AirScriptWhisperModel;
+    delete window.AirScriptWhisperSession;
+  });
+
+  const onDeviceApi = (states) => ({
+    available: jest.fn(async ({ quality }) => states[quality]),
+    install: jest.fn(async () => true)
+  });
+
+  test('web-speech-local requires local processing and web-speech does not', () => {
+    installRecognition(onDeviceApi({}));
+    const p = loadProviders();
+    p.createProviderSession({ provider: 'web-speech-local' }, {});
+    expect(instance.processLocally).toBe(true);
+    p.createProviderSession({ provider: 'web-speech' }, {});
+    expect(instance.processLocally).toBeUndefined();
+  });
+
+  test('web-speech-local refuses to run where on-device recognition is missing', () => {
+    installRecognition({});
+    const p = loadProviders();
+    expect(p.getProviderDefinition('web-speech-local').unavailableReason()).not.toBe('');
+    expect(() => p.createProviderSession({ provider: 'web-speech-local' }, {})).toThrow(/on-device/);
+  });
+
+  test('language pack uses the best quality offered', async () => {
+    const api = onDeviceApi({ conversation: 'unavailable', dictation: 'downloadable' });
+    installRecognition(api);
+    const { download } = loadProviders().getProviderDefinition('web-speech-local');
+    expect(await download.getState()).toBe('needed');
+    await download.install();
+    expect(api.install).toHaveBeenCalledWith({ langs: ['en-US'], quality: 'dictation', processLocally: true });
+  });
+
+  test('language pack reports ready, unavailable and declined installs', async () => {
+    const states = { conversation: 'available' };
+    const api = onDeviceApi(states);
+    installRecognition(api);
+    const { download } = loadProviders().getProviderDefinition('web-speech-local');
+    expect(await download.getState()).toBe('ready');
+    api.install.mockResolvedValue(false);
+    await expect(download.install()).rejects.toThrow(/did not install/);
+    states.conversation = 'unavailable';
+    states.dictation = 'unavailable';
+    expect(await download.getState()).toBe('unavailable');
+  });
+
+  test('resolveProviderId falls back only to on-device engines', () => {
+    window.AirScriptWhisperModel = { unavailableReason: () => '' };
+    const p = loadProviders();
+    expect(p.resolveProviderId('web-speech')).toBe('local-whisper');
+    window.AirScriptWhisperModel = { unavailableReason: () => 'no' };
+    expect(p.resolveProviderId('web-speech-local')).toBe('web-speech-local');
+  });
+
+  test('resolveProviderId keeps a supported choice', () => {
+    installRecognition({});
+    window.AirScriptWhisperModel = { unavailableReason: () => '' };
+    expect(loadProviders().resolveProviderId('web-speech')).toBe('web-speech');
+  });
+
+  test('local-whisper creates a Whisper session', () => {
+    window.AirScriptWhisperModel = { unavailableReason: () => '' };
+    window.AirScriptWhisperSession = { createSession: jest.fn(() => 'session') };
+    expect(loadProviders().createProviderSession({ provider: 'local-whisper' }, {})).toBe('session');
   });
 });
