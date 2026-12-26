@@ -401,7 +401,7 @@
             <p><strong>Quick setup</strong></p>
             <ol class="steps-list">
               <li>Open this speaker page on the device with the microphone.</li>
-              <li>Share the Audience URL or have attendees scan the QR code (both work with no internet).</li>
+              <li>Share the Audience URL or have attendees scan the QR code. Their devices need internet access to load the page's scripts.</li>
               <li>Click Start Captions and allow microphone permissions.</li>
               <li>Audience phones on the same network will receive live captions in real-time.</li>
               <li>(Optional) Set a relay URL for advanced SSE updates or third-party transcription.</li>
@@ -420,7 +420,7 @@
     </section>
     <section class="panel">
       <h1>Speaker Console</h1>
-      <p>Use your browser microphone to transcribe speech locally and broadcast captions to the audience page.</p>
+      <p>Use your browser's speech recognition to create captions and broadcast them to the audience page. Your browser may send audio to a remote speech service.</p>
       <div class="controls">
         <button id="start-button" type="button">Start Captions</button>
         <button class="secondary" id="stop-button" type="button" disabled>Stop</button>
@@ -470,7 +470,7 @@
         <div class="controls">
           <button type="submit">Save Settings</button>
         </div>
-        <p class="hint">Default behavior is fully in-browser with the Web Speech API. Relay publishing is optional and intended for local Express servers or compatible third-party endpoints.</p>
+        <p class="hint">By default, captions come from the browser's Web Speech API, which may process audio remotely. Publish Mode controls only where caption text is sent. Relay publishing is optional and intended for local Express servers or compatible third-party endpoints.</p>
         <div class="summary" id="mode-summary"></div>
       </form>
     </section>
@@ -680,7 +680,7 @@
         {
           ok: navigator.onLine,
           okLabel: 'This device reports network connectivity.',
-          warnLabel: 'This device reports offline status. Local mode can still run if resources are already loaded.'
+          warnLabel: 'This device reports offline status. Speech recognition may not work without internet access.'
         }
       ];
 
@@ -765,7 +765,7 @@
       } else {
         staticNotes.textContent = mixedContentRisk
           ? 'This page is on HTTPS and the relay is HTTP. Browsers usually block that as mixed content. Use the local Express server directly or expose the relay over HTTPS.'
-          : `GitHub Pages works well for browser-only transcription. Default demo URL: ${siteConfig.demoUrl || 'not set'}. If the local relay QR image is missing, this page generates a fallback QR for the static demo URL. For audience broadcasting, point this page at a relay that supports POST /update and GET /stream.`;
+          : `GitHub Pages works well for captions on this device only. Default demo URL: ${siteConfig.demoUrl || 'not set'}. If the local relay QR image is missing, this page generates a fallback QR for the static demo URL. For audience broadcasting, point this page at a relay that supports POST /update and GET /stream.`;
       }
 
       refreshOnboardingUi();

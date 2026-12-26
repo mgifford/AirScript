@@ -5,12 +5,12 @@
     {
       id: 'web-speech',
       label: 'Web Speech API (default)',
-      details: 'Browser-native speech recognition with no external provider dependency.'
+      details: 'Uses speech recognition provided by your browser. The browser may send audio to a remote speech service, so this may need internet access.'
     },
     {
       id: 'https-json',
       label: 'HTTPS speech or LLM adapter',
-      details: 'Captures speech with the browser, then sends transcript chunks to an HTTPS JSON endpoint for refinement or alternate caption generation.'
+      details: 'Uses the same browser speech recognition, which may send audio to a remote speech service, then sends transcript text to your HTTPS JSON endpoint for refinement or alternate caption generation.'
     }
   ];
 

@@ -108,6 +108,12 @@ describe('LocalSyncProviders.listProviders', () => {
     expect(ids).toContain('https-json');
   });
 
+  test('every provider that uses browser recognition discloses possible remote audio processing', () => {
+    for (const p of providers.listProviders()) {
+      expect(p.details).toMatch(/may send audio to a remote speech service/);
+    }
+  });
+
   test('returns a copy, not a direct reference to the internal array', () => {
     const list1 = providers.listProviders();
     const list2 = providers.listProviders();

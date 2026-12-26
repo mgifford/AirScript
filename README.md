@@ -1,6 +1,6 @@
 # LocalSync Captions
 
-Privacy-first live captions with a browser-first transcription path. The default engine is the Web Speech API running entirely in the browser, which means the UI can be hosted as static files, including on GitHub Pages. HTMX remains the delivery layer for audience updates when a relay stream is present. When you want shared audience captions, a local or remote relay can be added without changing the default capture flow.
+Live captions with a browser-first transcription path. The default engine is the browser's Web Speech API, so AirScript needs no speech backend of its own and the UI can be hosted as static files, including on GitHub Pages. The browser may send microphone audio to a remote speech service; see [What Runs Locally](#what-runs-locally). HTMX remains the delivery layer for audience updates when a relay stream is present. When you want shared audience captions, a local or remote relay can be added without changing the default capture flow.
 
 ## Try The Demo
 
@@ -34,9 +34,26 @@ AirScript now has a simple split of responsibilities:
 
 The longer architecture and deployment notes live in [HOW_IT_WORKS.md](./HOW_IT_WORKS.md).
 
+## What Runs Locally
+
+Broadcasting captions and recognizing speech are separate steps, and only the first is known to stay on your network.
+
+| Step | Where it happens |
+|---|---|
+| Serving pages, QR codes and caption updates with the local relay (`npm start`) | Your laptop and local network. The relay receives caption text and slides, never audio. |
+| Turning speech into text (`web-speech`, the default) | Decided by the browser. It may send audio to a remote speech service, which needs internet. |
+| Caption refinement (`https-json`) | Uses the same browser speech recognition, then sends the transcript text to the endpoint you configure. |
+| Loading HTMX on the audience page | Each audience device downloads it from `unpkg.com`, even when the page comes from the local relay. |
+
+AirScript does not set the Web Speech API's [`processLocally`](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally) property. It defaults to `false`, which lets the browser choose local or remote recognition. AirScript cannot currently tell you which one was used.
+
+Do not rely on the default setup for offline events or for speech that must not leave the device.
+
 ## Requirements
 
 - A browser with Web Speech API support on the speaker machine
+- Internet access for the speaker's browser, unless you have confirmed that its speech recognition works offline
+- Internet access for audience devices to load HTMX from `unpkg.com`
 - Node.js 18+ only if you want the optional local relay server
 
 ## First Step For Live Rooms
@@ -53,8 +70,8 @@ Use `mac-internet-sharing.html` only when venue network conditions require that 
 
 Host the contents of `docs/` on GitHub Pages or any static host. In this mode:
 
-- Speech recognition runs in the browser with the Web Speech API
-- Captions can stay on the speaker device with no backend
+- Speech recognition uses the browser's Web Speech API, which may process audio remotely
+- Caption text can stay on the speaker device with no AirScript backend
 - HTMX stays in place on the audience page and connects only when you supply a relay stream URL
 - You can optionally point the speaker page at a compatible relay endpoint later
 
@@ -96,7 +113,7 @@ The first time, Chrome or Edge may show a certificate warning. Accept the self-s
 
 If you want less friction than a self-signed certificate, see the self-hosting options below. The short version is:
 
-- `self-signed`: easiest offline default, rough first-run trust UX
+- `self-signed`: easiest default, needs no public certificate authority, rough first-run trust UX
 - `mkcert` or another local CA: smoother repeated local use on managed devices
 - reverse proxy with a real certificate: best long-term option when you control a domain or managed edge
 
@@ -118,7 +135,7 @@ Then open:
 - **Audience QR does not open the right page:** Verify it resolves to `/demo/` or `/demo/index.html`. Refresh the speaker page after changing publish mode or relay URL.
 - **Relay updates fail from GitHub Pages:** If the page is HTTPS and the relay is `http://`, browsers usually block requests as mixed content. Use local server mode or an HTTPS relay.
 - **No live audience text yet:** Static mode works without relay. Configure relay mode only when you need cross-device SSE updates.
-- **I don't have internet at my event:** That's fine! AirScript requires **zero internet**. Run `npm start` and serve locally from your laptop. All transcription, caption updates, and QR codes work entirely on the local network.
+- **I don't have internet at my event:** The default setup is not guaranteed to work. The local relay can serve pages, QR codes, and caption updates without internet, but the browser's speech recognition may need a remote service, and audience devices load HTMX from `unpkg.com`. Test with the internet disconnected before the event, and have another captioning option ready. See [What Runs Locally](#what-runs-locally).
 - **Venue Wi-Fi blocks device-to-device traffic:** Use Internet Sharing to create your own network, or run local relay mode (`npm start`) and share your laptop's IP.
 - **Need setup help:** Start with `https://mgifford.github.io/AirScript/local-setup.html`, then use `https://mgifford.github.io/AirScript/mac-internet-sharing.html` if you specifically need Internet Sharing.
 
@@ -166,7 +183,7 @@ If contrast still feels weak in specific places, run the `Accessibility CI` work
 
 If you want to avoid the harsh self-signed certificate experience, there are three realistic self-hosted paths:
 
-1. Keep the current self-signed HTTPS default for fully offline rooms. This is the most resilient option, but the first trust prompt is unavoidable.
+1. Keep the current self-signed HTTPS default for ad hoc rooms. The certificate needs no internet access, but the first trust prompt is unavoidable.
 2. Use a local certificate authority workflow such as `mkcert` for repeat local use on devices you manage. This improves trust UX without requiring a public host.
 3. Put the relay behind a reverse proxy with a publicly trusted certificate when you have a real domain or managed network edge. This is the cleanest browser experience, but it is no longer a purely ad hoc offline setup.
 
@@ -186,7 +203,7 @@ Detailed tradeoffs are documented in [HOW_IT_WORKS.md](./HOW_IT_WORKS.md).
 
 The speaker app now includes a small provider adapter layer with two built-in options:
 
-- `web-speech`: browser-native capture and transcription via the Web Speech API
+- `web-speech`: capture and transcription via the browser's Web Speech API, which may send audio to a remote speech service
 - `https-json`: browser speech capture plus a configurable HTTPS JSON endpoint for caption refinement or alternate generation
 
 The HTTPS adapter uses this request shape:
@@ -206,7 +223,7 @@ By default it expects a JSON response with a top-level `text` field. You can ove
 
 The speaker page supports two publish modes:
 
-- `Local preview only`: browser-only captions, no network publishing
+- `Local preview only`: captions are not published to a relay. This does not change where the browser processes speech
 - `Relay`: posts caption JSON to a relay endpoint
 
 Relay requests use this payload shape:
@@ -223,7 +240,7 @@ If an API key is entered in the speaker UI, it is sent as `Authorization: Bearer
 
 ## Network Setup
 
-**AirScript requires no internet connection.** All transcription and caption updates happen on-device or over your local network.
+The local relay sends caption updates over your local network. Speech recognition is separate and may need internet access, as does loading HTMX on audience devices. See [What Runs Locally](#what-runs-locally).
 
 ### Simplest Setup: Local Relay Mode
 
@@ -234,7 +251,7 @@ If your venue has regular Wi-Fi (or any network where devices can see each other
 3. Share the URL with audience, e.g., `https://192.168.1.100:8000/demo/`.
 4. Audience joins your Wi-Fi and navigates to that URL.
 5. Open speaker console on your laptop at `https://localhost:8000/demo/speaker.html`.
-6. Start speaking. Captions sync in real-time to all devices—no internet needed.
+6. Start speaking. Caption text syncs in real time to all devices through the local relay.
 
 ### If Venue Wi-Fi Blocks Local Traffic: macOS Internet Sharing
 
